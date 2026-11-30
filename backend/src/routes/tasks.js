@@ -62,7 +62,7 @@ router.post('/', (req, res) => {
         id: tasks.length + 1,
         title: title,
         description: description,
-        status: status,
+        status: req.body.status || "todo",
         owner: owner
 }];
     res.json(tasks);
