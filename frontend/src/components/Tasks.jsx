@@ -20,7 +20,9 @@ const Tasks = () => {
   // GET API - Fetch all tasks
   const getTasks = () => {
     axios.get(API)
-      .then(res => setData(res.data))
+      .then(res => {
+        setData(res.data);
+      })
       .catch(err => console.log(err));
   };
 
@@ -45,49 +47,41 @@ const Tasks = () => {
     if (editId === null) {
       // POST - Create task
       axios.post(API, form)
-        .then(res => {
-          setData(res.data);
+        .then(() => {
+          getTasks();
           resetForm();
         })
         .catch(err => console.log(err));
+
     } else {
       // PUT - Update task
       axios.put(`${API}/${editId}`, form)
         .then(() => {
-          setData(data.map(task =>
-            task.id === editId
-              ? { ...task, ...form }
-              : task
-          ));
-
+          getTasks();
           resetForm();
         })
         .catch(err => console.log(err));
     }
   };
 
-  // Fill form with existing task details
+  // Fill form for editing
   const handleEdit = (task) => {
     setForm({
       title: task.title,
       owner: task.owner,
       status: task.status,
-      description: task.description
+      description: task.description || ""
     });
 
-    setEditId(task.id);
+    setEditId(task._id);
     setShowForm(true);
   };
 
   // DELETE API
   const handleDelete = (id) => {
-    if (!window.confirm("Are you sure you want to delete this task?")) {
-      return;
-    }
-
     axios.delete(`${API}/${id}`)
-      .then(res => {
-        setData(res.data.tasks);
+      .then(() => {
+        getTasks();
       })
       .catch(err => console.log(err));
   };
@@ -146,7 +140,6 @@ const Tasks = () => {
             name="status"
             value={form.status}
             onChange={handleChange}
-            defaultValue="todo"
           >
             <option value="pending">Todo</option>
             <option value="in progress">In Progress</option>
@@ -185,8 +178,8 @@ const Tasks = () => {
 
         <tbody>
           {data.map(task => (
-            <tr key={task.id}>
-              <td>{task.id}</td>
+            <tr key={task._id}>
+              <td>{task._id}</td>
               <td>{task.title}</td>
               <td>{task.owner}</td>
               <td>{task.status}</td>
@@ -197,7 +190,7 @@ const Tasks = () => {
                   Edit
                 </button>
 
-                <button onClick={() => handleDelete(task.id)}>
+                <button onClick={() => handleDelete(task._id)}>
                   Delete
                 </button>
               </td>
