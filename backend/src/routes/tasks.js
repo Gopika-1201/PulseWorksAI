@@ -1,4 +1,7 @@
 import {Router} from 'express';
+import Task from '../models/Task.js';
+import upload from '../middleware/upload.js';
+import cloudinary from '../config/cloudinary.js';
 
 const router = Router();
 
@@ -24,74 +27,176 @@ let tasks=[{
 ]
 
 router.get('/', (req, res) => {
-    res.json(tasks);
+    console.log("Fetching tasks for userId:", req.user.userId);
+    Task.find({userId:req.user.userId}).then((result)=>{
+        console.log("Tasks found:", result.length);
+        res.json(result)
+    }).catch((err)=>{
+        res.status(400).json(err)
+    })
 });
 
 router.get('/:id', (req, res) => {
-    const id = req.params.id;
-    const task = tasks.find(task => task.id == id);
-    if(!task){
-        return res.status(404).json({
-            message:"Task not found"
-        });
-    }
-    res.json(task);
+    Task.findById(req.params.id).then((result)=>{
+        res.json(result)
+    }).catch((err)=>{
+        res.status(400).json(err)
+    })
 });
 
-router.delete('/:id', (req, res) => {
-    const id = Number(req.params.id);
-    const taskExists = tasks.find(el => el.id === id);
-    if (!taskExists) {
-        return res.status(404).json({
-            message: "Task not found"
+router.delete('/:id', async (req, res) => {
+    const task = await Task.findOne({ _id: req.params.id, userId: req.user.userId });
+    if (!task) {
+        return res.status(404).json({ message: "Task not found" });
+    }
+
+    const workspaceId = task.workspaceId;
+
+    await Task.findOneAndDelete({ _id: req.params.id, userId: req.user.userId });
+
+    const io = req.app.get("io");
+    if (io && workspaceId) {
+        io.to(`workspace:${workspaceId}`).emit("task:deleted", {
+            taskId: req.params.id,
+            workspaceId: String(workspaceId)
         });
     }
-    const updatedTasks=tasks.filter((el)=>{
-        return el.id!=req.params.id
-    })
-    tasks=updatedTasks
-    res.json({
-    message:"Task deleted successfully",
-    tasks:tasks
-   })
+
+    res.json({ message: "Task deleted successfully", task });
 });
 
 router.post('/', (req, res) => {
-    const {title,description,status,owner}=req.body
-    tasks=[...tasks, {
-        id: tasks.length + 1,
+    const { title, description, status, owner } = req.body;
+
+    Task.create({
         title: title,
         description: description,
-        status: req.body.status || "todo",
-        owner: owner
-}];
-    res.json(tasks);
+        status: status || "pending",
+        owner: owner,
+        userId: req.user.userId
+    })
+    .then((result) => {
+        res.json(result);
+    })
+    .catch((err) => {
+        res.status(400).json(err);
+    });
 });
 
+router.post('/wsTask', async (req, res) => {
+    const { title, description, status, owner, workspaceId } = req.body;
 
-router.put('/:id', (req, res) => {
-    const{title,description,status,owner}=req.body
-    let updatedTasks={}
-    tasks=tasks.map((el)=>{
-        if(el.id==req.params.id){
-            updatedTasks={
-                id:el.id,
-                title:title,
-                description:description,
-                status:status,
-                owner:owner
-            }
-            return updatedTasks
-        }else{
-            return el
+    if (!title) {
+        return res.status(400).json({ message: "Title is required" });
+    }
+
+    try {
+        const task = await Task.create({
+            title: title,
+            description: description || "",
+            status: status || "pending",
+            owner: owner || "Unassigned",
+            userId: req.user.userId,
+            workspaceId: workspaceId || null
+        });
+
+        const io = req.app.get("io");
+        if (io && workspaceId) {
+            io.to(`workspace:${workspaceId}`).emit("task:created", {
+                task,
+                workspaceId: String(workspaceId)
+            });
         }
-    })
-    res.json({
-        message:"Task updated successfully",
-        updatedTasks:updatedTasks
-    })
+
+        res.status(201).json({ message: "Task created successfully", task });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
 });
 
 
+router.put('/:id', async (req, res) => {
+    const { title, description, status, owner, workspaceId } = req.body;
+
+    Task.findOneAndUpdate(
+        { _id: req.params.id, userId: req.user.userId },
+        { $set: { title, description, status, owner, workspaceId } },
+        { new: true }
+    )
+    .then(async (result) => {
+        if (!result) {
+            return res.status(404).json({ message: "Task not found" });
+        }
+
+        const io = req.app.get("io");
+        if (io && result.workspaceId) {
+            io.to(`workspace:${result.workspaceId}`).emit("task:updated", {
+                task: result,
+                workspaceId: String(result.workspaceId)
+            });
+        }
+
+        res.json({ message: "Task updated successfully", updatedTasks: result });
+    })
+    .catch((err) => res.status(400).json(err));
+});
+
+
+
+router.post('/:id/attachments', upload.single('file'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+        const task = await Task.findOne({ _id: req.params.id, userId: req.user.userId });
+        if (!task) return res.status(404).json({ message: "Task not found" });
+
+        const result = await new Promise((resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+                { folder: "pulseworks/attachments", resource_type: "auto" },
+                (error, result) => error ? reject(error) : resolve(result)
+            );
+            stream.end(req.file.buffer);
+        });
+
+        task.attachments.push({
+            url: result.secure_url,
+            publicId: result.public_id,
+            originalName: req.file.originalname,
+        });
+
+        await task.save();
+        res.status(201).json({ message: "Attachment uploaded", attachment: task.attachments.at(-1) });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+router.get('/:id/attachments', async (req, res) => {
+    try {
+        const task = await Task.findOne({ _id: req.params.id, userId: req.user.userId });
+        if (!task) return res.status(404).json({ message: "Task not found" });
+        res.json({ attachments: task.attachments });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+router.delete('/:id/attachments/:attachmentId', async (req, res) => {
+    try {
+        const task = await Task.findOne({ _id: req.params.id, userId: req.user.userId });
+        if (!task) return res.status(404).json({ message: "Task not found" });
+
+        const attachment = task.attachments.id(req.params.attachmentId);
+        if (!attachment) return res.status(404).json({ message: "Attachment not found" });
+
+        await cloudinary.uploader.destroy(attachment.publicId, { resource_type: "auto" });
+        attachment.deleteOne();
+        await task.save();
+
+        res.json({ message: "Attachment deleted" });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
 
 export default router;

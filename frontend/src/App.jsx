@@ -1,35 +1,60 @@
-
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes
+} from "react-router-dom";
 
 import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
 import Tasks from "./components/Tasks";
+import Login from "./pages/Login";
+import TaskForm from "./pages/TaskForm";
+import Analyze from "./pages/Analyze";
+import ProtectedRoute from "./components/ProtectedRoute";
+import Analytics from "./pages/Analytics";
+import Settings from "./pages/Settings";
+import Admin from "./pages/Admin";
+import { SocketProvider } from "./contexts/SocketContext.jsx";
 
-import Dashboard from "./pages/Dashboard";
-import Users from "./pages/Users";
-
-const App = () => {
+function Workspace() {
   return (
-    <BrowserRouter>
-      <div className="layout">
+    <div className="layout">
+      <Sidebar />
 
-        <Sidebar />
+      <div className="main-content">
+        <Navbar />
 
-        <div className="main-content">
-          <Navbar />
-
-          <div className="page-content">
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/tasks" element={<Tasks />} />
-              <Route path="/users" element={<Users />} />
-            </Routes>
-          </div>
-
-        </div>
+        <main className="page-content">
+          <Routes>
+            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/tasks/new" element={<TaskForm />} />
+            <Route path="/analyze" element={<Analyze />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="*" element={<Navigate to="/tasks" replace />} />
+          </Routes>
+        </main>
       </div>
-    </BrowserRouter>
+    </div>
   );
-};
+}
 
-export default App;
+export default function App() {
+  return (
+    <SocketProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+
+          <Route path="/login" element={<Login />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route path="/*" element={<Workspace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </SocketProvider>
+  );
+}
