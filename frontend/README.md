@@ -2,6 +2,17 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## Docker
+
+Build and run the frontend:
+
+```sh
+docker build -t pulseworks-frontend .
+docker run --rm -p 3000:3000 pulseworks-frontend
+```
+
+Open `http://localhost:3000`.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
