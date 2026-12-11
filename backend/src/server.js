@@ -13,9 +13,6 @@ import adminRouter from "./routes/admin.js";
 import requireAuth from "../middleware/auth.js";
 import limiter from "./middleware/rate-limit.js";
 import { setupSocketHandlers } from "./socket/socketHandler.js";
-import morgan from "morgan";
-import logger from "./middleware/logger.js";
-import workspaceHandler from "./socket/workspaceHandler.js";
 
 
 const app = express();
@@ -56,7 +53,7 @@ app.use("/api/workspaces", requireAuth, workspaceRouter);
 app.use("/api/admin", requireAuth, adminRouter);
 
 setupSocketHandlers(io);
-
+console.log("MONGO_URL loaded:", !!process.env.MONGO_URL);
 mongoose.connect(process.env.MONGO_URL || "mongodb://localhost:27017/pulseworksAI")
 .then(() => {
     console.log("Connected to MongoDB");
