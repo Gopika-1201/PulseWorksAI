@@ -1,18 +1,16 @@
-FROM node:22-alpine AS builder
+
+FROM node:22-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json .
+COPY backend/package*.json ./
 
-RUN npm install
+RUN npm install --omit=dev
 
-COPY . .
+COPY backend/ .
 
-RUN npm run build
+ENV NODE_ENV=production
 
-FROM nginx:alpine
+EXPOSE 10000
 
-COPY --from=builder /app/dist /usr/share/nginx/html
-
-EXPOSE 80
-
+CMD ["npm", "start"]
